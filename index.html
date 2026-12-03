@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prakiraan cuaca dan peringatan dini BMKG</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{--ink:#1d2a33;--mute:#5d6e79;--line:#e6dcd2;--cream:#faf5f0;--ubin:#f6e9dc;--aksen:#f26122;--extreme:#b3261e;--severe:#e0662b;--moderate:#d99a0b;--minor:#2f7d9e}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;font-family:"Instrument Sans",system-ui,sans-serif;color:var(--ink);background:linear-gradient(180deg,#58798f 0%,#8ea6b4 50%,#c98a60 100%) fixed;padding:14px 16px 24px}
+.wrap{max-width:1280px;margin:0 auto;display:grid;gap:14px}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid #fff;outline-offset:2px;box-shadow:0 0 0 5px var(--ink)}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;color:#fff}
+.top h1{font-size:1.5rem;margin:0;font-weight:700}
+.seg{display:flex;background:rgba(255,255,255,.25);border-radius:20px;padding:3px}
+.seg button{border:0;background:transparent;color:#fff;padding:5px 14px;border-radius:17px;font-weight:600}
+.seg button.on{background:#fff;color:var(--ink)}
+.loc{margin-left:auto;font-weight:600;max-width:34ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cari{display:flex;background:var(--cream);border-radius:12px;overflow:hidden;width:min(320px,100%)}
+.cari input{flex:1;min-width:0;border:0;background:transparent;padding:10px 12px}
+.cari button{border:0;background:transparent;padding:0 12px;font-size:1.2rem}
+.hari{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
+.hari button{flex:none;border:1px solid rgba(255,255,255,.25);background:rgba(40,60,75,.55);color:#fff;border-radius:12px;padding:8px 12px;white-space:nowrap}
+.hari button.on{background:var(--aksen);border-color:var(--aksen)}
+.fokus{padding:10px 14px;border-radius:12px;background:rgba(255,255,255,.9);line-height:1.45}
+.fokus.ada{background:#fdeceb;border-left:6px solid var(--extreme)}
+.fokus.aman{background:#e8f3ec;border-left:6px solid #2f8f5b}
+.kartu{background:var(--cream);border-radius:22px;padding:14px;min-width:0}
+.kartu h2{font-size:1rem;margin:2px 0 10px}
+.atas{display:grid;grid-template-columns:320px 1fr;gap:14px}
+.bawah{display:grid;grid-template-columns:1fr 380px;gap:14px}
+.hero{background:#fff;padding:10px}
+.foto{position:relative;min-height:190px;border-radius:16px;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.55);padding:12px;display:flex;justify-content:space-between;align-items:flex-end;background-color:#3b4f5c;background-size:cover;background-position:center;background-image:linear-gradient(180deg,rgba(0,0,0,.12),rgba(0,0,0,.5)),var(--d),var(--grad)}
+.malam .foto{background-image:linear-gradient(180deg,rgba(0,0,0,.12),rgba(0,0,0,.5)),var(--n),var(--d),var(--grad)}
+.cerah{--d:url(/gambar/cerah.jpg);--n:url(/gambar/cerah-malam.jpg);--grad:linear-gradient(160deg,#3b8fd0,#8cc6ee 60%,#f2b45a)}
+.berawan{--d:url(/gambar/berawan.jpg);--n:url(/gambar/berawan-malam.jpg);--grad:linear-gradient(160deg,#5a7387,#9fb3c2)}
+.kabut{--d:url(/gambar/kabut.jpg);--n:url(/gambar/kabut-malam.jpg);--grad:linear-gradient(160deg,#7d8a93,#c2c9ce)}
+.hujan{--d:url(/gambar/hujan.jpg);--n:url(/gambar/hujan-malam.jpg);--grad:linear-gradient(160deg,#27363f,#4f6773 60%,#7d4a3e)}
+.petir{--d:url(/gambar/petir.jpg);--n:url(/gambar/petir-malam.jpg);--grad:linear-gradient(160deg,#2a2540,#5b4d7a)}
+.waktu{position:absolute;top:12px;right:14px;font-size:.9rem}
+.suhu{font-size:4rem;font-weight:600;line-height:1}
+.kond{text-align:right;line-height:1.5}
+.ubins{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
+.ubin{background:var(--ubin);border-radius:10px;padding:8px;text-align:center;font-size:.8rem;color:var(--mute);display:grid;gap:2px}
+.ubin b{color:var(--ink)}
+.gulir{overflow-x:auto}
+.grafik{border:1px solid var(--line);border-radius:12px;background:#fff;padding:6px 0 0}
+.kolom{display:flex}
+.jc{flex:none;width:64px;margin:6px 0 0;background:var(--ubin);border-radius:12px;padding:8px 0;text-align:center;display:grid;gap:4px;font-size:.85rem}
+.jc+.jc{margin-left:0}
+.kredit{font-size:.78rem;color:var(--mute)}
+.top+.kredit{color:#fff}
+.peta{position:relative;padding:0;overflow:hidden}
+#map{height:480px;border-radius:22px}
+.menit{position:absolute;left:14px;bottom:14px;z-index:1000;max-width:calc(100% - 28px);background:rgba(250,245,240,.95);border-radius:14px;padding:10px 12px}
+.mrow{display:flex;gap:8px;margin:8px 0;overflow-x:auto}
+.mc{flex:none;min-width:84px;text-align:center;background:var(--ubin);border-radius:8px;border-bottom:5px solid #1fa34a;padding:6px 8px;display:grid;font-size:.8rem}
+.leg{font-size:.75rem;color:var(--mute);display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}
+.leg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px}
+.daftar{display:flex;flex-direction:column;max-height:480px}
+.alat{display:grid;gap:6px;margin-bottom:6px}
+select{padding:8px;border:1px solid var(--line);border-radius:8px;background:#fff;width:100%}
+#list{overflow:auto;flex:1;min-height:80px}
+.item{padding:10px 10px 10px 14px;border-bottom:1px solid var(--line);border-left:6px solid #7a8791;cursor:pointer}
+.item:hover,.item.on{background:#fff}
+.item h3{margin:0 0 2px;font-size:.98rem}
+.item p{margin:2px 0;font-size:.85rem;color:var(--mute);line-height:1.4}
+.item.Extreme{border-left-color:var(--extreme)}.item.Severe{border-left-color:var(--severe)}.item.Moderate{border-left-color:var(--moderate)}.item.Minor{border-left-color:var(--minor)}
+.empty{padding:20px 6px;color:var(--mute);line-height:1.5}
+@media(max-width:860px){
+  body{padding:10px}
+  .atas,.bawah{grid-template-columns:1fr}
+  .loc{margin-left:0;order:3;flex-basis:100%;max-width:none}
+  .cari{order:4;width:100%}
+  #map{height:340px}
+  .menit{position:static;margin:10px;max-width:none}
+  .peta{background:var(--cream)}
+  .daftar{max-height:none}
+  #list{max-height:60vh}
+}
+@media(prefers-reduced-motion:no-preference){.hari button{transition:background .15s}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>Prakiraan cuaca</h1>
+    <div class="seg" role="group" aria-label="Satuan suhu"><button id="uC" class="on" aria-pressed="true">°C</button><button id="uF" aria-pressed="false">°F</button></div>
+    <span class="loc" id="lokasi">📍 Lokasi belum dipilih</span>
+    <form class="cari" id="fcari"><input id="q" type="search" placeholder="Cari kota atau kecamatan" aria-label="Cari daerah"><button type="button" id="gps" title="Gunakan lokasi perangkat" aria-label="Gunakan lokasi perangkat">◎</button></form>
+  </header>
+  <nav class="hari" id="hari" aria-label="Pilih hari"></nav>
+  <div class="fokus" id="fokus" aria-live="polite">Menunggu lokasi perangkat…</div>
+  <section class="atas">
+    <article class="kartu hero" id="hero"><div class="empty">Pilih lokasi untuk melihat prakiraan cuaca.</div></article>
+    <article class="kartu">
+      <h2>Prakiraan per jam</h2>
+      <div class="gulir"><div id="jam"></div></div>
+      <div class="kredit">Batang: curah hujan (mm/jam). Garis oranye: suhu. Kartu: peluang hujan dan suhu. Jam setempat.</div>
+    </article>
+  </section>
+  <section class="bawah">
+    <div class="kartu peta"><div id="map" aria-label="Peta wilayah terdampak peringatan"></div><div class="menit" id="menit"></div></div>
+    <article class="kartu daftar">
+      <h2>Peringatan dini BMKG</h2>
+      <div class="alat">
+        <select id="ev" aria-label="Filter jenis kejadian"><option value="">Semua jenis kejadian</option></select>
+        <label><input type="checkbox" id="hanya" checked> Hanya di lokasi terpilih</label>
+        <div class="kredit" id="sum"></div>
+      </div>
+      <div id="list" role="list"></div>
+      <div class="kredit" id="status"></div>
+    </article>
+  </section>
+  <p class="kredit" style="color:#fff;margin:0">Prakiraan: <a href="https://open-meteo.com/" target="_blank" rel="noopener" style="color:#fff">Weather data by Open-Meteo.com</a> (CC BY 4.0). Peringatan dini: BMKG. Peta: OpenStreetMap. Prakiraan adalah model, bukan peringatan resmi.</p>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const COLOR = {Extreme:"#b3261e",Severe:"#e0662b",Moderate:"#d99a0b",Minor:"#2f7d9e"};
+const WMO = {0:"Cerah",1:"Cerah berawan",2:"Berawan sebagian",3:"Mendung",45:"Berkabut",48:"Berkabut",51:"Gerimis ringan",53:"Gerimis",55:"Gerimis lebat",56:"Gerimis beku",57:"Gerimis beku",61:"Hujan ringan",63:"Hujan sedang",65:"Hujan lebat",66:"Hujan beku",67:"Hujan beku",71:"Salju ringan",73:"Salju",75:"Salju lebat",77:"Butiran salju",80:"Hujan lokal ringan",81:"Hujan lokal sedang",82:"Hujan lokal lebat",85:"Hujan salju",86:"Hujan salju lebat",95:"Badai petir",96:"Badai petir, hujan es",99:"Badai petir, hujan es"};
+const kode = c => WMO[c] ?? "Tidak diketahui";
+const ikon = c => c===0?"☀️":c===1?"🌤️":c===2?"⛅":c===3?"☁️":c<=48?"🌫️":c<=57?"🌦️":c<=67?"🌧️":c<=77?"🌨️":c<=82?"🌧️":c<=86?"🌨️":"⛈️";
+const kelas = c => c<=1?"cerah":c<=3?"berawan":c<=48?"kabut":c>=95?"petir":"hujan";
+let F=false, fc=null, hariIdx=0, data=[], shapes={}, selected=null, focus=null, marker=null, loaded=false, pesan="", tok=0;
+const T = c => Math.round(F ? c*9/5+32 : c);
+
+/* ---------- peta ---------- */
+const map = L.map("map").setView([-2.5, 118], 5);
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:18,attribution:"&copy; OpenStreetMap"}).addTo(map);
+const layer = L.layerGroup().addTo(map);
+
+/* ---------- prakiraan (Open-Meteo lewat backend) ---------- */
+async function muatCuaca(lat, lon){
+  const my = ++tok;
+  $("#hero").innerHTML = `<div class="empty">Memuat prakiraan cuaca…</div>`;
+  try{
+    const j = await (await fetch(`/api/forecast?lat=${lat}&lon=${lon}`)).json();
+    if (my !== tok) return;
+    if (j.error) throw new Error(j.error);
+    fc = j; hariIdx = 0; renderCuaca();
+  }catch(e){ if (my === tok) $("#hero").innerHTML = `<div class="empty">Prakiraan tidak dapat dimuat: ${esc(e.message)}</div>`; }
+}
+function renderCuaca(){
+  if (!fc) return;
+  const {current:c, hourly:h, daily:d, minutely_15:m} = fc;
+  $("#hari").innerHTML = d.time.map((t,k) => `<button data-k="${k}" class="${k===hariIdx?"on":""}">${k ? esc(new Date(t+"T00:00").toLocaleDateString("id-ID",{weekday:"short"})) : "Hari ini"} <b>${T(d.temperature_2m_max[k])}°</b> ${ikon(d.weather_code[k])}</button>`).join("");
+  const n = Math.max(0, h.time.findIndex(t => t >= c.time.slice(0,13)));
+  const today = hariIdx === 0, tgl = d.time[hariIdx];
+  const P = h.time.map((t,i) => i).filter(i => h.time[i].startsWith(tgl) && (!today || i >= n));
+  const ref = today ? n : (P.find(i => h.time[i].endsWith("12:00")) ?? P[0]);
+  const k0 = today ? c.weather_code : d.weather_code[hariIdx];
+  const arah = ["U","TL","T","TG","S","BD","B","BL"][Math.round((h.wind_direction_10m[ref]||0)/45) % 8];
+  const ub = (a,b) => `<div class="ubin"><span>${a}</span><b>${b}</b></div>`;
+  $("#hero").className = `kartu hero ${kelas(k0)}${today && c.is_day === 0 ? " malam" : ""}`;
+  $("#hero").innerHTML = `<div class="foto"><span class="waktu">${new Date().toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"})}</span>
+    <div class="suhu">${T(today ? c.temperature_2m : d.temperature_2m_max[hariIdx])}°</div>
+    <div class="kond"><b>${esc(kode(k0))}</b><br>${today ? `Terasa ${T(c.apparent_temperature)}°` : `Min ${T(d.temperature_2m_min[hariIdx])}°`}</div></div>
+    <div class="ubins">${ub("Angin", `${(h.wind_speed_10m[ref]??0).toFixed(1)} m/s ${arah}`)}${ub("Kelembapan", h.relative_humidity_2m[ref]+"%")}${ub("Jarak pandang", Math.round((h.visibility[ref]??0)/1000)+" km")}${ub("Tekanan", Math.round(h.surface_pressure[ref])+" hPa")}${ub("Indeks UV", Math.round(h.uv_index[ref]??0))}${ub("Titik embun", T(h.dew_point_2m[ref])+"°")}</div>`;
+  /* grafik per jam: batang curah hujan + garis suhu, sejajar dengan kartu jam */
+  const W = 64, Ht = 120, pr = P.map(i => h.precipitation[i] ?? 0), tp = P.map(i => h.temperature_2m[i]);
+  const mx = Math.max(2, ...pr), lo = Math.min(...tp), hi = Math.max(...tp);
+  const y = v => 20 + (hi === lo ? 25 : (hi - v) / (hi - lo) * 50);
+  const bars = pr.map((v,k) => { const bh = Math.max(2, v/mx*(Ht-34)); return `<rect x="${k*W+3}" y="${Ht-bh}" width="${W-6}" height="${bh}" rx="6" fill="#cfeceb"/><text x="${k*W+W/2}" y="${Ht-bh-4}" font-size="10" text-anchor="middle" fill="#456">${v.toFixed(1)}</text>`; }).join("");
+  const line = tp.map((v,k) => `${k?"L":"M"}${k*W+W/2},${y(v)}`).join("");
+  $("#jam").innerHTML = `<div class="grafik" style="width:${P.length*W}px"><svg width="${P.length*W}" height="${Ht}" role="img" aria-label="Grafik curah hujan dan suhu per jam">${bars}<path d="${line}" fill="none" stroke="#e8793a" stroke-width="2.5"/></svg></div>
+    <div class="kolom">${P.map(i => `<div class="jc"><span>${h.time[i].slice(11,16)}</span><span>${ikon(h.weather_code[i])}</span><span>${h.precipitation_probability[i] ?? "-"}%</span><b>${T(h.temperature_2m[i])}°</b></div>`).join("")}</div>`;
+  /* hujan per 15 menit */
+  const slot = c.time.slice(0,14) + String(Math.floor(+c.time.slice(14,16)/15)*15).padStart(2,"0");
+  const s = Math.max(0, (m?.time||[]).findIndex(t => t >= slot));
+  const lab = ["Sekarang","+15 menit","+30 menit","+45 menit","+60 menit"];
+  const wr = v => v>=7.5 ? "#e5334f" : v>=2.5 ? "#f2c80f" : v>=0.5 ? "#17692f" : "#1fa34a";
+  $("#menit").innerHTML = `<b>Hujan per 15 menit</b><div class="mrow">${(m?.precipitation||[]).slice(s, s+5).map((v,k) => { const r = (v??0)*4;
+    return `<div class="mc" style="border-bottom-color:${wr(r)}"><small>${lab[k]}</small><b>${m.time[s+k].slice(11,16)}</b><span>${r.toFixed(1)} mm/jam</span></div>`; }).join("")}</div>
+    <div class="leg"><span><i style="background:#1fa34a"></i>0–0,5</span><span><i style="background:#17692f"></i>0,5–2,5</span><span><i style="background:#f2c80f"></i>2,5–7,5</span><span><i style="background:#e5334f"></i>7,5+ mm/jam</span></div>`;
+}
+
+/* ---------- lokasi ---------- */
+const useFocus = () => focus && $("#hanya").checked;
+function inRing(pt, ring){
+  let c = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++){
+    const [yi, xi] = ring[i], [yj, xj] = ring[j];
+    if ((yi > pt.lat) !== (yj > pt.lat) && pt.lon < (xj - xi) * (pt.lat - yi) / (yj - yi) + xi) c = !c;
+  }
+  return c;
+}
+const covers = (a, pt) => (a.wilayah || []).some(w => (w.poligon || []).some(r => inRing(pt, r)));
+function statusFokus(){
+  const el = $("#fokus");
+  if (!focus){ el.className = "fokus"; el.textContent = pesan || "Lokasi belum dipilih. Izinkan akses lokasi atau cari nama daerah."; return; }
+  if (!loaded){ el.className = "fokus"; el.innerHTML = `<b>${esc(focus.nama)}</b>. Menunggu data BMKG…`; return; }
+  const hit = data.filter(a => covers(a, focus));
+  if (!hit.length){ el.className = "fokus aman"; el.innerHTML = `<b>${esc(focus.nama)}</b><br>Tidak ada peringatan dini BMKG aktif di titik ini.`; return; }
+  el.className = "fokus ada";
+  el.innerHTML = `<b>${esc(focus.nama)}</b><br>Peringatan dini BMKG aktif: ${esc([...new Set(hit.map(a => a.event))].join(", "))}`;
+}
+function setFocus(lat, lon, nama){
+  focus = {lat, lon, nama}; selected = null; pesan = "";
+  $("#lokasi").textContent = "📍 " + nama;
+  marker?.remove();
+  marker = L.circleMarker([lat, lon], {radius:8, color:"#1d2a33", weight:3, fillColor:"#7cc4e0", fillOpacity:1}).addTo(map).bindTooltip(nama);
+  map.setView([lat, lon], 10); render(); muatCuaca(lat, lon);
+}
+function gps(){
+  if (!navigator.geolocation){ pesan = "Browser ini tidak mendukung lokasi perangkat. Cari nama daerah."; return statusFokus(); }
+  pesan = "Mencari lokasi perangkat…"; statusFokus();
+  navigator.geolocation.getCurrentPosition(
+    p => setFocus(p.coords.latitude, p.coords.longitude, "Lokasi perangkat"),
+    () => { focus = null; $("#hanya").checked = false; pesan = "Lokasi perangkat tidak tersedia. Izinkan akses lokasi di browser, atau cari nama daerah."; render(); },
+    {enableHighAccuracy:true, timeout:15000});
+}
+async function cari(){
+  const q = $("#q").value.trim(); if (!q) return;
+  if (!focus){ pesan = `Mencari ${q}…`; statusFokus(); }
+  try{
+    const j = await (await fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=id&accept-language=id&q=" + encodeURIComponent(q))).json();
+    if (!j.length){ $("#fokus").className = "fokus"; $("#fokus").textContent = `Daerah "${q}" tidak ditemukan. Coba nama kecamatan atau kota lain.`; return; }
+    $("#hanya").checked = true; $("#q").value = "";
+    setFocus(+j[0].lat, +j[0].lon, j[0].display_name.split(",").slice(0, 3).join(","));
+  }catch(e){ $("#fokus").textContent = "Pencarian daerah gagal. Periksa koneksi internet."; }
+}
+
+/* ---------- peringatan BMKG ---------- */
+function sisa(iso){
+  const ms = new Date(iso) - Date.now();
+  if (isNaN(ms)) return "";
+  if (ms <= 0) return "sudah berakhir";
+  const m = Math.floor(ms/60000);
+  return m >= 60 ? `berakhir ${Math.floor(m/60)} jam ${m%60} menit lagi` : `berakhir ${m} menit lagi`;
+}
+const waktu = iso => isNaN(new Date(iso)) ? "-" : new Date(iso).toLocaleString("id-ID",{dateStyle:"medium",timeStyle:"short"});
+function filtered(){
+  const ev = $("#ev").value;
+  return data.filter(a => (!ev || a.event === ev) && (!useFocus() || covers(a, focus)));
+}
+function render(){
+  const rows = filtered();
+  $("#sum").textContent = `${rows.length} dari ${data.length} peringatan aktif`;
+  $("#list").innerHTML = rows.length ? rows.map(a => `
+    <div class="item ${esc(a.severity)} ${selected===a.id?"on":""}" role="listitem" tabindex="0" data-id="${esc(a.id)}">
+      <h3>${esc(a.event || a.judul)}</h3>
+      <p>${esc((a.deskripsi||a.ringkasan||"").slice(0,200))}</p>
+      <p><b>Tingkat ${esc(a.severity_id||"tidak diketahui")}</b>, ${esc((a.urgency_id||"").toLowerCase())}, ${esc((a.certainty_id||"").toLowerCase())}</p>
+      <p>${esc(waktu(a.mulai))} sampai ${esc(waktu(a.berakhir))}, <span data-exp="${esc(a.berakhir)}">${sisa(a.berakhir)}</span></p>
+    </div>`).join("")
+    : `<div class="empty">${useFocus() ? "Tidak ada peringatan aktif di lokasi terpilih. Hapus centang di atas untuk melihat semua peringatan." : "Tidak ada peringatan yang cocok dengan filter."}</div>`;
+  layer.clearLayers(); shapes = {};
+  const all = [];
+  rows.forEach(a => (a.wilayah||[]).forEach(w => (w.poligon||[]).forEach(p => {
+    const c = COLOR[a.severity] || "#7a8791";
+    const poly = L.polygon(p,{color:c,weight:1.5,fillColor:c,fillOpacity:.3}).addTo(layer)
+      .bindPopup(`<b>${esc(a.event)}</b><br>${esc(w.nama)}<br>${esc(waktu(a.mulai))} sampai ${esc(waktu(a.berakhir))}` + (a.infografik ? `<br><a href="${esc(a.infografik)}" target="_blank" rel="noopener">Lihat infografik</a>` : ""));
+    (shapes[a.id] ||= []).push(poly); all.push(poly);
+  })));
+  if (all.length && !selected && !focus) map.fitBounds(L.featureGroup(all).getBounds(), {padding:[30,30], maxZoom:9});
+  statusFokus();
+}
+async function load(force=false){
+  $("#status").textContent = "Memuat data BMKG…";
+  try{
+    const j = await (await fetch("/api/alerts" + (force ? "?refresh=true" : ""))).json();
+    if (j.error) throw new Error(j.error);
+    data = j.peringatan.filter(a => !a.error); loaded = true;
+    const evs = [...new Set(data.map(a => a.event).filter(Boolean))].sort(), cur = $("#ev").value;
+    $("#ev").innerHTML = `<option value="">Semua jenis kejadian</option>` + evs.map(e => `<option ${e===cur?"selected":""}>${esc(e)}</option>`).join("");
+    const gagal = j.peringatan.length - data.length;
+    $("#status").textContent = `Data BMKG diperbarui ${new Date().toLocaleTimeString("id-ID")}` + (gagal ? `, ${gagal} provinsi gagal dimuat` : "") + (j.catatan ? `. ${j.catatan}` : "");
+    render();
+  }catch(e){
+    $("#status").textContent = "Gagal memuat data BMKG. Pastikan server berjalan dan komputer terhubung ke internet.";
+    $("#list").innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+  }
+}
+function pick(el){
+  const id = el?.dataset.id; if (!id) return;
+  selected = id; render();
+  const s = shapes[id];
+  if (s?.length){ map.fitBounds(L.featureGroup(s).getBounds(), {padding:[40,40], maxZoom:11}); s[0].openPopup(); }
+}
+
+/* ---------- event ---------- */
+$("#list").addEventListener("click", e => pick(e.target.closest(".item")));
+$("#list").addEventListener("keydown", e => { if (e.key === "Enter") pick(e.target.closest(".item")); });
+$("#hari").addEventListener("click", e => { const b = e.target.closest("button"); if (b){ hariIdx = +b.dataset.k; renderCuaca(); } });
+$("#ev").addEventListener("change", () => { selected = null; render(); });
+$("#hanya").addEventListener("change", () => { selected = null; render(); });
+$("#fcari").addEventListener("submit", e => { e.preventDefault(); cari(); });
+$("#gps").addEventListener("click", gps);
+for (const [id, f] of [["#uC", false], ["#uF", true]]) $(id).addEventListener("click", () => {
+  F = f; $("#uC").classList.toggle("on", !f); $("#uF").classList.toggle("on", f);
+  $("#uC").setAttribute("aria-pressed", String(!f)); $("#uF").setAttribute("aria-pressed", String(f)); renderCuaca();
+});
+setInterval(() => document.querySelectorAll("[data-exp]").forEach(n => n.textContent = sisa(n.dataset.exp)), 30000);
+setInterval(() => load(), 180000);
+load(); gps();
+</script>
+</body>
+</html>
