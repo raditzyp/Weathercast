@@ -140,7 +140,7 @@ async function muatCuaca(lat, lon){
   const my = ++tok;
   $("#hero").innerHTML = `<div class="empty">Memuat prakiraan cuaca…</div>`;
   try{
-    const j = await (await fetch(`/api/forecast?lat=${lat}&lon=${lon}`)).json();
+    const j = await (await fetch(`/api/forecast?lat=${(+lat).toFixed(2)}&lon=${(+lon).toFixed(2)}`)).json();
     if (my !== tok) return;
     if (j.error) throw new Error(j.error);
     fc = j; hariIdx = 0; renderCuaca();

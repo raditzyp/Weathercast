@@ -1,5 +1,6 @@
 """Monitor Nowcast BMKG: RSS feed + detail CAP per provinsi -> JSON untuk dashboard."""
 import asyncio
+import os
 import re
 import time
 import xml.etree.ElementTree as ET
@@ -7,7 +8,7 @@ from collections import deque
 from pathlib import Path
 
 import httpx
-from fastapi import FastAPI, Query
+from fastapi import FastAPI, Query, Response
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -17,6 +18,10 @@ CACHE_TTL = 180            # detik
 LIMIT_PER_MENIT = 55       # batas BMKG: 60 permintaan/menit per IP; sisakan margin
 HEADERS = {"User-Agent": "nowcast-bmkg-dashboard/1.0"}
 BASE = Path(__file__).parent
+PUBLIC = BASE / "public"                      # index.html dan gambar/; di Vercel disajikan langsung oleh CDN
+DI_VERCEL = bool(os.environ.get("VERCEL"))
+CACHE_ALERTS = "public, s-maxage=180, stale-while-revalidate=300"
+CACHE_FORECAST = "public, s-maxage=600, stale-while-revalidate=1200"
 
 # Arti urgency, severity, certainty mengikuti standar CAP
 SEVERITY = {"Extreme": "Luar biasa", "Severe": "Parah", "Moderate": "Sedang", "Minor": "Ringan", "Unknown": "Tidak diketahui"}
@@ -28,7 +33,8 @@ FORECAST_TTL = 600
 _fc_cache: dict = {}
 
 app = FastAPI(title="Nowcast BMKG")
-app.mount("/gambar", StaticFiles(directory=BASE / "gambar", check_dir=False), name="gambar")
+if not DI_VERCEL:
+    app.mount("/gambar", StaticFiles(directory=PUBLIC / "gambar", check_dir=False), name="gambar")
 _cache: dict = {}
 _lock = asyncio.Lock()
 _sent: deque = deque()     # waktu permintaan keluar, untuk pembatas laju
@@ -134,8 +140,10 @@ async def load_alerts(bahasa: str) -> dict:
 
 
 @app.get("/api/alerts")
-async def alerts(bahasa: str = "id", refresh: bool = False):
+async def alerts(response: Response, bahasa: str = "id", refresh: bool = False):
     bahasa = bahasa if bahasa in BAHASA else "id"
+    refresh = refresh and not DI_VERCEL      # di Vercel, cache CDN yang menjaga batas akses BMKG
+    response.headers["Cache-Control"] = CACHE_ALERTS
     async with _lock:
         hit = _cache.get(bahasa)
         if refresh or not hit or time.time() - hit["at"] >= CACHE_TTL:
@@ -143,15 +151,17 @@ async def alerts(bahasa: str = "id", refresh: bool = False):
                 _cache[bahasa] = {"at": time.time(), "data": await load_alerts(bahasa)}
             except Exception as exc:
                 if not hit:
+                    response.headers["Cache-Control"] = "no-store"
                     return {"error": f"Gagal mengambil data BMKG: {exc}", "peringatan": []}
                 hit["data"]["catatan"] = "Data lama; BMKG tidak dapat dihubungi."
         return _cache[bahasa]["data"]
 
 
 @app.get("/api/forecast")
-async def forecast(lat: float = Query(..., ge=-90, le=90), lon: float = Query(..., ge=-180, le=180)):
+async def forecast(response: Response, lat: float = Query(..., ge=-90, le=90), lon: float = Query(..., ge=-180, le=180)):
     """Prakiraan cuaca (Open-Meteo) untuk satu titik; koordinat dibulatkan agar cache efektif."""
     key = (round(lat, 2), round(lon, 2))
+    response.headers["Cache-Control"] = CACHE_FORECAST
     hit = _fc_cache.get(key)
     if hit and time.time() - hit[0] < FORECAST_TTL:
         return hit[1]
@@ -170,13 +180,23 @@ async def forecast(lat: float = Query(..., ge=-90, le=90), lon: float = Query(..
             r.raise_for_status()
             data = r.json()
     except Exception as exc:
-        return hit[1] if hit else {"error": f"Gagal mengambil prakiraan cuaca: {exc}"}
+        if hit:
+            return hit[1]
+        response.headers["Cache-Control"] = "no-store"
+        return {"error": f"Gagal mengambil prakiraan cuaca: {exc}"}
     if len(_fc_cache) > 500:
         _fc_cache.clear()
     _fc_cache[key] = (time.time(), data)
     return data
 
 
-@app.get("/")
-async def index():
-    return FileResponse(BASE / "index.html")
+@app.get("/health")
+async def health():
+    """Untuk health check Railway: cepat dan tanpa panggilan ke luar."""
+    return {"status": "ok"}
+
+
+if not DI_VERCEL:                             # lokal: sajikan halaman; di Vercel, public/index.html dilayani CDN
+    @app.get("/")
+    async def index():
+        return FileResponse(PUBLIC / "index.html")
